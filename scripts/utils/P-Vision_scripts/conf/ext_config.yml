@@ -1,0 +1,9 @@
+# MODE 
+mode:            "normal" # strict or normal
+
+# EXTRACTION
+video_dir:       "path/to/your/video/directory"  # Replace with your video directory path
+frame_save_dir:  "path/to/your/frame/save/directory"  # Replace with your frame save directory path
+csv_path:        "path/to/your/csv/file.csv"  # Replace with your CSV file path
+frame_rate:      0.25  # seconds per frame (0.25 = 4fps, recommended for 30fps videos)
+

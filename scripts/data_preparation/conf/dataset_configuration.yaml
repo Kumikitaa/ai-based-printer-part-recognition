@@ -1,0 +1,13 @@
+generation:
+  output_dir: /path/to/output/directory  # Replace with the desired output directory for the generated dataset
+  split:  # If desired, change the dataset split ratios for training, validation, and testing
+    train: 0.7
+    test: 0.15
+    val: 0.15
+  trained_classes_dataset: /path/to/trained/classes/dataset  # Replace with the path to the dataset used to train the YOLO model
+shared:
+  annotations_dir: /path/to/annotations/directory  # Replace with the path to the directory containing annotated parts
+  class_names_path: /path/to/class/names/file.txt  # Replace with the path to the file containing class names
+standardization:
+  new_parts_csv_path: /path/to/new/parts/csv/file.csv                 # Replace with the path to the CSV file containing metadata for new printer parts
+  trained_model_weights_path: /path/to/trained/model/weights/best.pt  # Replace with the path to the trained model weights
