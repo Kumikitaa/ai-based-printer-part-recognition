@@ -1,0 +1,5 @@
+matplotlib==3.10.9
+pandas==3.0.3
+PyYAML==6.0.3
+tqdm==4.67.3
+ultralytics==8.4.202
