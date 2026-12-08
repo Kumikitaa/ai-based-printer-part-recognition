@@ -5,7 +5,7 @@ from database import AsyncSessionLocal, asyncio, engine, text, PrinterPart, Prin
 from sqlalchemy import func, select
 
 printer_model = "E877"
-df = pd.read_excel("./dataset/All_Printer_Components_Information.xlsx", index_col="Part No.", sheet_name=f"{printer_model}")
+df = pd.read_excel("./Dataset/All_Printer_Components_Information.xlsx", index_col="Part No.", sheet_name=f"{printer_model}")
 
 
 def validate():

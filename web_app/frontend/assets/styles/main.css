@@ -1,31 +1,20 @@
-/* ========================================
-   Responsive Designs
-   ======================================== */
-
-/* Base Styles - Target Devices                 */
-/* Extra small devices (phones, 600px and down) */
-/* ... */
-
-/* Small devices (portrait tablets and large phones, 600px and up) */
-@media (min-width: 600px) {
-/* ... */
+@font-face {
+  font-family: "HP Forma DJR Office";
+  src: url("/fonts/HPFormaDJROffice-Regular.woff2") format("woff2"),
+       url("/fonts/HPFormaDJROffice-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
 
-/* Medium devices (landscape tablets, 768px and up) */
-@media (min-width: 768px) {
-/* ... */
+@font-face {
+  font-family: "HP Forma DJR Office";
+  src: url("/fonts/HPFormaDJROffice-Bold.woff2") format("woff2"),
+       url("/fonts/HPFormaDJROffice-Bold.woff") format("woff");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
 }
-
-/* Large devices (laptops/desktops, 992px and up) */
-@media (min-width: 992px) {
-/* ... */
-}
-
-/* Extra large devices (large laptops and desktops, 1200px and up) */
-@media (min-width: 1200px) {
-/* ... */
-}
-
 
 /* ========================================
    1. Root Variables
@@ -56,8 +45,7 @@ body {
     margin: 0;
     background: var(--paper);
     color: var(--ink);
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont,
-          "Segoe UI", Roboto, sans-serif;
+    font: 15px "HP Forma DJR Office", Arial, sans-serif;
 }
 
 h2 {
@@ -71,30 +59,66 @@ h2 {
 
 
 /* ========================================
-   3. Header
+   3. Navigation Bar
    ======================================== */
 
-header {
-    display: flex;
+.navbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15px;
+    grid-template-areas: "brand status" "title title" "tabs tabs";
     align-items: center;
-    gap: 12px;
-    padding: 12px 22px;
+    gap: 10px 12px;
+    padding: 12px 14px;
     background: var(--card);
     border-bottom: 1px solid var(--line);
 }
 
-header img {
-    height: 26px;
+.navbar img {
+    display: block;
+    height: 55px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.navbar-brand {
+    grid-area: brand;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.navbar-title {
+    grid-area: title;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.navbar .dot {
+    grid-area: status;
+    justify-self: end;
+    width: 15px;
+    height: 15px;
+    margin-left: 0;
+}
+
+.navbar button {
+    font-size: 1.15rem;
 }
 
 .mark {
     font-weight: 600;
-    font-size: 1.1rem;
+    font-size: 1.6rem;
 }
 
 .tag {
     color: var(--soft);
-    font-size: 0.85rem;
+    font-size: 1.3rem;
 }
 
 
@@ -124,14 +148,15 @@ header img {
    ======================================== */
 
 main {
-    max-width: 980px;
+    width: 100%;
+    max-width: 100%;
     margin: 0 auto;
-    padding: 22px 18px 56px;
+    padding: 18px 14px 40px;
 }
 
 .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
 }
 
@@ -152,7 +177,7 @@ main {
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: 18px;
+    padding: 14px;
     margin-bottom: 18px;
 }
 
@@ -176,23 +201,23 @@ main {
    ======================================== */
 
 .steps {
-    display: flex;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
     list-style: none;
     padding: 0;
     margin: 0 0 18px;
     counter-reset: s;
-    flex-wrap: wrap;
 }
 
 .steps li {
     counter-increment: s;
-    flex: 1;
-    min-width: 110px;
+    min-width: 0;
     font-size: 0.8rem;
     color: var(--soft);
     border-top: 3px solid var(--line);
     padding-top: 6px;
+    overflow-wrap: anywhere;
 }
 
 .steps li::before {
@@ -223,11 +248,14 @@ label {
 
 select {
     font: inherit;
+    font-size: 1rem;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
     padding: 0.5rem 0.7rem;
     border: 1px solid var(--line);
     border-radius: 7px;
-    min-width: 280px;
-    max-width: 100%;
     background: #fff;
 }
 
@@ -252,16 +280,20 @@ input[type="file"] {
 button {
     font: inherit;
     font-size: 0.9rem;
+    min-height: 44px;
+    max-width: 100%;
     padding: 0.55rem 1.1rem;
     border-radius: 7px;
     border: 1px solid var(--line);
-    background: #fff;
-    color: var(--ink);
+    background: #024ad8;
+    color: #fff;
+    white-space: normal;
+    overflow-wrap: anywhere;
     cursor: pointer;
 }
 
 button.p {
-    background: var(--accent);
+    background: #024ad8;
     border-color: var(--accent);
     color: #fff;
     font-weight: 600;
@@ -281,8 +313,9 @@ button:disabled {
     margin-top: 14px;
     border: 1.5px dashed var(--line);
     border-radius: 10px;
-    padding: 22px 14px;
+    padding: 18px 12px;
     text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .drop.drag {
@@ -350,7 +383,7 @@ button:disabled {
 .meta {
     color: var(--soft);
     font-size: 0.82rem;
-    margin: 8px 0 0;
+    margin-bottom: 8px;
 }
 
 
@@ -387,6 +420,7 @@ button:disabled {
 
 .part {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
     align-items: center;
@@ -397,6 +431,7 @@ button:disabled {
     cursor: pointer;
     background: #fff;
     font-size: 0.88rem;
+    overflow-wrap: anywhere;
 }
 
 .part.sel {
@@ -442,25 +477,26 @@ button:disabled {
     margin-top: 10px;
 }
 
-.detail div {
+.detail > div:not(.fb) {
     display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 5px 0;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 0;
     border-bottom: 1px solid var(--line);
 }
 
-.detail div:last-child {
+.detail > div:last-child {
     border: 0;
 }
 
 .detail span:first-child {
     color: var(--soft);
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .detail span:last-child {
-    text-align: right;
+    text-align: left;
+    overflow-wrap: anywhere;
 }
 
 
@@ -469,25 +505,41 @@ button:disabled {
    ======================================== */
 
 .tabs {
-    display: flex;
+    grid-area: tabs;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
     gap: 4px;
-    max-width: 980px;
-    margin: 0 auto;
-    padding: 10px 18px 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
 }
 
 .tabs button {
+    min-width: 0;
     border: 0;
     border-bottom: 3px solid transparent;
     border-radius: 0;
     background: none;
-    padding: 0.5rem 0.9rem;
+    padding: 0.5rem 0.35rem;
+    color: #000000;
 }
 
 .tabs button.on {
     border-color: var(--accent);
     font-weight: 600;
 }
+
+.tabs button:hover {
+    color: var(--accent);
+}
+
+.tabs button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+
 
 
 /* ========================================
@@ -541,7 +593,9 @@ button:disabled {
 }
 
 .hrow img {
-    width: 96px;
+    width: 64px;
+    max-width: 28%;
+    height: auto;
     border-radius: 6px;
     flex: none;
 }
@@ -570,27 +624,200 @@ button:disabled {
     margin: 0;
 }
 
-/* Database catalogue: retain the existing colours and typography. */
+/* ========================================
+   23. Parts Catalogue
+   ======================================== */
 .catalogue-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
     gap: 12px;
 }
-.catalogue-filters > div:first-child { flex: 2 1 260px; }
-.catalogue-filters > div:nth-child(2) { flex: 1 1 200px; }
-.catalogue-filters label { display: block; margin-bottom: 5px; }
-.catalogue-filters input, .catalogue-filters select { width: 100%; min-width: 0; }
-.catalogue-filters #q { margin: 0; }
-.catalogue-part { padding: 16px; background: var(--card); overflow-wrap: anywhere; }
-.catalogue-part h3 { margin: 0 0 0px; font-size: 2rem; }
-.catalogue-part p { margin: 0 0 10px; color: var(--soft); }
-.catalogue-models { display: flex; flex-wrap: wrap; gap: 8px; font-size: .85rem; color: var(--soft); }
-.catalogue-badge { background: #e9f3fa; color: #005b9d; padding: 3px 9px; border-radius: 5px; }
-.catalogue-empty { padding: 24px 16px; border: 1px dashed var(--line); border-radius: 8px; }
-.catalogue-pagination { justify-content: center; margin-top: 16px; }
-#catalogue-error button { margin-left: 10px; }
-@media (max-width: 480px) {
-    .catalogue-filters > div { flex-basis: 100%; }
-    .catalogue-filters > button { width: 100%; }
+
+.catalogue-filters label { 
+    display: block;
+    margin-bottom: 5px; 
+}
+
+.catalogue-filters input, .catalogue-filters select { 
+    width: 100%;
+    min-width: 0; 
+}
+
+.catalogue-filters #q { 
+    margin: 0; 
+}
+
+.catalogue-part { 
+    padding: 16px;
+    background: var(--card);
+    overflow-wrap: anywhere; 
+}
+
+.catalogue-part h3 { 
+    margin: 0 0 0px;
+    font-size: 1.3rem; 
+}
+
+.catalogue-part p { 
+    margin: 0 0 10px;
+    color: var(--soft); 
+}
+
+.catalogue-models { 
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: .85rem;
+    color: #024ad8; 
+}
+
+.catalogue-badge { 
+    background: #024ad8;
+    color: #fff;
+    padding: 3px 9px;
+    border-radius: 5px; 
+}
+
+.catalogue-empty { 
+    padding: 24px 16px;
+    border: 1px dashed var(--line);
+    border-radius: 8px; 
+}
+
+.catalogue-pagination {
+    justify-content: center;
+    margin-top: 16px; 
+}
+
+#catalogue-error button {
+    margin: 8px 0 0;
+}
+
+
+/* ========================================
+   24. Shared Responsive Layout
+   Base: phones below 600px
+   ======================================== */
+
+.grid > *, .row > *, .part > *, .hrow > *,
+.catalogue-filters > *, .navbar > *, .detail > * {
+    min-width: 0;
+}
+
+.steps li:last-child {
+    grid-column: 1 / -1;
+}
+
+.row > button {
+    flex: 1 1 140px;
+}
+
+#q {
+    min-width: 0;
+    min-height: 44px;
+    font-size: 1rem;
+}
+
+.part > span:first-child {
+    flex: 1 1 120px;
+}
+
+.part > span:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+}
+
+.badge {
+    display: inline-block;
+    margin-left: 0;
+}
+
+.detail, .meta, .banner, .hrow, .crow,
+.catalogue-badge, #demo, #retryGallery {
+    overflow-wrap: anywhere;
+}
+
+.hrow {
+    align-items: flex-start;
+}
+
+.fb select {
+    font-size: 1rem;
+}
+
+#retryGallery article {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#retryGallery canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* Portrait tablets and large phones. */
+@media (min-width: 600px) {
+    .navbar {
+        grid-template-columns: auto minmax(0, 1fr) 15px;
+        grid-template-areas: "brand title status" "tabs tabs tabs";
+        gap: 12px 18px;
+        padding: 12px 20px;
+    }
+
+    .navbar img { max-width: 200px; }
+    .navbar-brand { gap: 12px; }
+    .tabs { display: flex; flex-wrap: wrap; }
+    .tabs button { padding: 0.5rem 0.9rem; }
+    main { max-width: 760px; padding: 22px 20px 48px; }
+    .card { padding: 18px; }
+    .drop { padding: 22px 14px; }
+    .steps { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .steps li:last-child { grid-column: auto; }
+    .row > button { flex: 0 1 auto; }
+    #model { max-width: 360px; }
+    .detail > div:not(.fb) {
+        flex-direction: row;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .detail > div:not(.fb) > span { min-width: 0; }
+    .detail span:last-child { text-align: right; }
+    .hrow img { width: 96px; }
+    .catalogue-filters { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+    .catalogue-filters > button { justify-self: start; }
+    #catalogue-error button { margin: 0 0 0 10px; }
+}
+
+/* Landscape tablets: show recognition image and details side by side. */
+@media (min-width: 768px) {
+    main { max-width: 980px; padding: 24px 24px 56px; }
+    .navbar img { max-width: 170px; }
+    .grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .catalogue-filters {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    }
+}
+
+/* Laptops/desktops: use a single-row navbar. */
+@media (min-width: 992px) {
+    .navbar {
+        grid-template-columns: auto auto minmax(0, 1fr) 15px;
+        grid-template-areas: "brand title tabs status";
+        column-gap: 24px;
+        padding: 12px 24px;
+    }
+    main { max-width: 1100px; }
+    .grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+}
+
+/* Large desktops: give images and catalogue records more room. */
+@media (min-width: 1200px) {
+    .navbar { padding-inline: 32px; }
+    main { max-width: 1200px; padding: 28px 28px 64px; }
+    .grid { gap: 24px; }
 }

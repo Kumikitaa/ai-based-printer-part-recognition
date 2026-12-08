@@ -10,7 +10,7 @@ from catalogue_api import router
 from detection_api import router as detection_router, load_detector
 from database import engine
 
-FRONTEND = Path(__file__).resolve().parent / "../frontend"
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 
 
 @asynccontextmanager

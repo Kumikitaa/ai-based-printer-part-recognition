@@ -58,8 +58,30 @@ function banner(kind, text) {
 }
 
 function busy(on) {
-    $("go").disabled = on;
-    $("go").textContent = on ? "Analyzing..." : "Start recognition";
+    S.busy = on;
+
+    [
+        "go", "model", "browse", "shoot",
+        "f1", "f2", "reset", "exp"
+    ].forEach(id => {
+        const element = $(id);
+        if (element) element.disabled = on;
+    });
+
+    const retry = $("retry");
+
+    if (retry) {
+        retry.disabled =
+            on || (S.retrySession?.count ?? 1) >= 4;
+    }
+
+    document.querySelectorAll("[data-retry-link]").forEach(button => {
+        button.disabled = on || button.dataset.linked === "true";
+    });
+
+    $("go").textContent = on
+        ? "Analyzing..."
+        : "Start recognition";
 }
 
 function loadImg(src) {
@@ -77,7 +99,7 @@ function loadImg(src) {
    Init: models, server status, demo flag
    ======================================== */
 (async () => {
-    let m = CFG.DEMO ? ["E877"] : [];
+    let m = CFG.DEMO ? ["E877", "E786", "E731"] : [];
 
     if (!CFG.DEMO) {
         try {
@@ -180,6 +202,8 @@ async function prepare(file) {
 }
 
 async function setFile(f) {
+    if (S.busy) return;
+
     $("ferr").textContent = "";
 
     if (!["image/jpeg", "image/png"].includes(f.type)) {
@@ -232,32 +256,99 @@ function box(b) {
     return null;
 }
 
-function fromJson(d) {
+function fromJson(d, requestedModel = "") {
+    if (
+        !d ||
+        typeof d !== "object" ||
+        (!Array.isArray(d.parts) && !Array.isArray(d.conf))
+    ) {
+        throw new Error("The detection server returned an invalid response.");
+    }
+
+    if (
+        d.printer_model != null &&
+        typeof d.printer_model !== "string"
+    ) {
+        throw new Error(
+            "The detection API must return one selected printer_model, not a list."
+        );
+    }
+
+    const model = (d.printer_model || requestedModel)
+        .trim()
+        .toUpperCase();
+
+    if (
+        requestedModel &&
+        model !== requestedModel.trim().toUpperCase()
+    ) {
+        throw new Error(
+            "The detection response is for a different printer model."
+        );
+    }
+
     const parts = Array.isArray(d.parts)
         ? d.parts.map(p => ({
-            cls: p.class_name || p.cls,
-            num: p.part_number || p.cls,
-            desc: p.description || p.name || "",
+            cls: p.class_name ?? p.cls ?? p.class_id,
+            num: p.part_number ?? p.class_name ?? p.cls ?? "Unknown part",
+            desc: p.description ?? p.name ?? "",
             conf: p.confidence,
             box: box(p.bbox_norm || p),
-            compat: p.compatibility
+
+            compat: Array.isArray(p.compatibility)
+                ? p.compatibility.filter(x => typeof x === "string")
+                : [],
+
+            classId: p.class_id ?? null,
+            catalogueClassId: p.catalogue_class_id ?? null,
+            partId: p.part_id ?? null
         }))
-        : (d.conf || []).map((c, i) => ({
-            cls: d.cls[i],
-            num: d.cls[i],
-            desc: (d.desc || [])[i] || "",
-            conf: c,
-            box: box((d.bboxes || [])[i])
+        : d.conf.map((confidence, i) => ({
+            cls: d.cls?.[i],
+            num: d.cls?.[i],
+            desc: d.desc?.[i] || "",
+            conf: confidence,
+            box: box(d.bboxes?.[i]),
+            compat: []
         }));
 
     return {
         parts,
+        model,
+        status: d.status || (
+            parts.length ? "completed" : "no-detection"
+        ),
         serverImage: d.image
             ? "data:image/jpeg;base64," + d.image
             : null,
         version: d.model_version,
         record: d.record_id
     };
+}
+
+function apiErrorMessage(body, status) {
+    if (typeof body?.detail === "string") {
+        return body.detail;
+    }
+
+    if (Array.isArray(body?.detail)) {
+        return body.detail.map(error => {
+            const field = Array.isArray(error.loc)
+                ? error.loc.slice(1).join(".")
+                : "";
+
+            return (
+                (field ? field + ": " : "") +
+                (error.msg || "Invalid value")
+            );
+        }).join("; ");
+    }
+
+    return ({
+        413: "The file is too large for the server.",
+        415: "The server does not accept this file type."
+    })[status] ||
+        `The server could not process this image (error ${status}).`;
 }
 
 async function fromHPSubPick(blob) {
@@ -325,9 +416,11 @@ function demo() {
 }
 
 async function callApi(blob, name, model) {
+    model = model.trim().toUpperCase();
+
     if (CFG.DEMO) {
         await sleep(700);
-        return demo();
+        return { ...demo(), model };
     }
 
     const fd = new FormData();
@@ -338,50 +431,63 @@ async function callApi(blob, name, model) {
         name.replace(/\.\w+$/, "") + ".jpg"
     );
 
+    // Send one selected model, such as "E786".
     fd.append("printer_model", model);
 
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), CFG.TIMEOUT);
+    const controller = new AbortController();
 
-    let res;
+    const timeout = setTimeout(
+        () => controller.abort(),
+        CFG.TIMEOUT
+    );
 
     try {
-        res = await fetch(CFG.API + CFG.DETECT, {
+        const response = await fetch(CFG.API + CFG.DETECT, {
             method: "POST",
             body: fd,
-            signal: ctl.signal
+            signal: controller.signal
         });
-    } catch (e) {
-        throw new Error(
-            e.name === "AbortError"
-                ? "The server took too long to respond. Please try again."
-                : "Could not reach the server. Check your connection and try again."
-        );
+
+        if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+
+            throw new Error(
+                apiErrorMessage(body, response.status)
+            );
+        }
+
+        // Preserve support for your older image-response backend.
+        const contentType =
+            response.headers.get("content-type") || "";
+
+        if (contentType.startsWith("image/")) {
+            const result = await fromHPSubPick(
+                await response.blob()
+            );
+
+            return { ...result, model };
+        }
+
+        const data = await response.json();
+
+        return fromJson(data, model);
+    } catch (error) {
+        if (error.name === "AbortError") {
+            throw new Error(
+                "The server took too long to respond. Please try again."
+            );
+        }
+
+        if (error instanceof TypeError) {
+            throw new Error(
+                "Could not reach the server. Check your connection and try again."
+            );
+        }
+
+        throw error;
     } finally {
-        clearTimeout(t);
+        clearTimeout(timeout);
     }
-
-    if (!res.ok) {
-        let d = "";
-
-        try {
-            d = (await res.json()).detail;
-        } catch {}
-
-        throw new Error(
-            d ||
-            ({
-                413: "The file is too large for the server.",
-                415: "The server does not accept this file type."
-            })[res.status] ||
-            "The server could not process this image (error " +
-            res.status + ")."
-        );
-    }
-
-    return (res.headers.get("content-type") || "").startsWith("image/")
-        ? fromHPSubPick(await res.blob())
-        : fromJson(await res.json());
 }
 
 
@@ -433,9 +539,29 @@ $("go").onclick = async () => {
     }
 };
 
+function startRetrySession() {
+    $("retryGallery")?.remove();
+
+    S.retrySession = {
+        count: 1, // The original image counts as image 1.
+        file: S.file,
+        prep: S.prep,
+        model: S.model,
+        version: S.version
+    };
+
+    const gallery = document.createElement("section");
+
+    gallery.id = "retryGallery";
+    gallery.style.cssText =
+        "grid-column:1 / -1; width:100%; margin-top:24px;";
+
+    $("results").append(gallery);
+}
+
 async function show(r) {
     S.parts = r.parts
-        .filter(p => typeof p.conf === "number")
+        .filter(p => Number.isFinite(p.conf))
         .sort((a, b) => b.conf - a.conf);
 
     // Part numbers, descriptions and compatibility come from the detection API.
@@ -452,7 +578,7 @@ async function show(r) {
         ? await loadImg(r.serverImage)
         : S.prep.canvas;
 
-    S.model = $("model").value;
+    S.model = r.model || $("model").value;
     S.version = r.version || "";
     S.record = r.record || "";
     S.sel = 0;
@@ -462,12 +588,12 @@ async function show(r) {
         (S.parts.length === 1 ? " part detected" : " parts detected");
 
     $("meta").textContent =
-        S.model + " · " +
+        S.model + " - " +
         S.secs.toFixed(1) + " s" +
         (S.secs > CFG.TARGET
             ? " (over the " + CFG.TARGET + " s target)"
             : "") +
-        (S.version ? " · model " + S.version : "");
+        (S.version ? " - model " + S.version : "");
 
     const L = $("list");
     L.replaceChildren();
@@ -507,6 +633,8 @@ async function show(r) {
 
     $("results").hidden = false;
 
+    startRetrySession();
+
     zoom(1);
     select(0);
     saveHistory();
@@ -521,6 +649,257 @@ async function show(r) {
 /* ========================================
    Review: overlay, selection, spec panel (M-IL.2-4)
    ======================================== */
+function retryRecognition() {
+    const session = S.retrySession;
+    const target = S.parts[S.sel];
+
+    if (
+        S.busy ||
+        !session ||
+        session.count >= 4 ||
+        !target ||
+        target.conf >= CFG.LOW
+    ) {
+        return;
+    }
+
+    const input = document.createElement("input");
+
+    input.type = "file";
+    input.accept = "image/jpeg,image/png";
+
+    input.onchange = async () => {
+        const file = input.files?.[0];
+
+        if (
+            !file ||
+            S.busy ||
+            session !== S.retrySession ||
+            !S.parts.includes(target) ||
+            session.count >= 4
+        ) {
+            return;
+        }
+
+        busy(true);
+
+        try {
+            if (!["image/jpeg", "image/png"].includes(file.type)) {
+                throw new Error("Please upload a JPG or PNG image.");
+            }
+
+            if (file.size > CFG.MAX_BYTES) {
+                throw new Error("Maximum image size is 10 MB.");
+            }
+
+            // Prepare separately: do not replace S.prep or S.file.
+            const prepared = await prepare(file);
+
+            const result = await callApi(
+                prepared.blob,
+                file.name,
+                session.model
+            );
+
+            if (result.version !== session.version) {
+                throw new Error(
+                    "The detection model changed. Start a new recognition."
+                );
+            }
+
+            addRetryCard(session, target, prepared, result, file.name);
+
+            banner(
+                "info",
+                "Retry results appear below. Choose the detection " +
+                "that shows the same physical part."
+            );
+        } catch (error) {
+            banner("err", error.message || "Retry failed.");
+        } finally {
+            busy(false);
+
+            if (S.parts.length) {
+                select(S.sel);
+            }
+        }
+    };
+
+    input.click();
+}
+
+function addRetryCard(session, target, prepared, result, fileName) {
+    const imageNumber = ++session.count;
+    const targetNumber = S.parts.indexOf(target) + 1;
+
+    const card = document.createElement("article");
+
+    card.style.cssText =
+        "background:white; border:1px solid #ddd; border-radius:10px;" +
+        "padding:16px; margin-bottom:16px;";
+
+    const heading = document.createElement("h3");
+
+    heading.textContent =
+        `Image ${imageNumber} of 4 - retry for original detection ` +
+        `#${targetNumber}: ${target.num}`;
+
+    const canvas = prepared.canvas;
+
+    canvas.style.cssText =
+        "display:block; width:100%; max-width:640px; height:auto;";
+
+    const context = canvas.getContext("2d");
+    const fontSize = Math.max(16, canvas.width / 45);
+
+    context.font = `bold ${fontSize}px sans-serif`;
+    context.lineWidth = Math.max(2, canvas.width / 300);
+
+    card.append(heading, canvas);
+
+    const message = document.createElement("p");
+    const buttons = [];
+    let matchingParts = 0;
+
+    result.parts.forEach((part, index) => {
+        const label =
+            `#${index + 1} ${part.num}: ` +
+            `${(part.conf * 100).toFixed(1)}%`;
+
+        // Draw boxes on this retry image only.
+        if (part.box) {
+            const [x, y, width, height] = part.box;
+
+            context.strokeStyle = "#0074C8";
+            context.fillStyle = "#0074C8";
+
+            context.strokeRect(
+                x * canvas.width,
+                y * canvas.height,
+                width * canvas.width,
+                height * canvas.height
+            );
+
+            context.fillText(
+                `#${index + 1}`,
+                x * canvas.width,
+                Math.max(fontSize, y * canvas.height - 5)
+            );
+        }
+
+        const row = document.createElement("p");
+        const text = document.createElement("span");
+
+        text.textContent = label + " ";
+        row.append(text);
+
+        if (part.num === target.num) {
+            matchingParts++;
+
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.dataset.retryLink = "";
+            button.textContent = "This is the same physical part";
+
+            button.onclick = () => {
+                if (
+                    S.busy ||
+                    session !== S.retrySession ||
+                    !S.parts.includes(target)
+                ) {
+                    return;
+                }
+
+                const previous = target.conf;
+
+                const improved = acceptRetryScore(
+                    target,
+                    part,
+                    imageNumber,
+                    fileName
+                );
+
+                // Allow one association per retry image.
+                buttons.forEach(item => {
+                    item.dataset.linked = "true";
+                    item.disabled = true;
+                });
+
+                message.textContent = improved
+                    ? `Original detection updated: ` +
+                      `${(previous * 100).toFixed(1)}% → ` +
+                      `${(target.conf * 100).toFixed(1)}%.`
+                    : "The retry score was not higher. " +
+                      "The previous confidence was kept.";
+
+                refreshOriginalScore(target);
+            };
+
+            buttons.push(button);
+            row.append(button);
+        }
+
+        card.append(row);
+    });
+
+    message.textContent = matchingParts
+        ? "Use the numbered boxes to choose the same physical part."
+        : "No matching part number was detected. " +
+          "The original result has not changed.";
+
+    card.append(message);
+    $("retryGallery").append(card);
+}
+
+function acceptRetryScore(target, candidate, imageNumber, fileName) {
+    if (
+        candidate.num !== target.num ||
+        !Number.isFinite(candidate.conf) ||
+        candidate.conf < 0 ||
+        candidate.conf > 1 ||
+        candidate.conf <= target.conf
+    ) {
+        return false;
+    }
+
+    target.originalConfidence ??= target.conf;
+
+    target.conf = candidate.conf;
+    target.confidenceImage = imageNumber;
+    target.confidenceFile = fileName;
+
+    return true;
+}
+
+function refreshOriginalScore(target) {
+    const index = S.parts.indexOf(target);
+
+    if (index < 0) return;
+
+    const row = $("list").querySelector(`[data-i="${index}"]`);
+    const score = row?.lastElementChild;
+
+    if (score) {
+        score.textContent =
+            `${Math.round(target.conf * 100)}%` +
+            (target.confidenceImage
+                ? ` - image ${target.confidenceImage}`
+                : "");
+
+        if (target.conf < CFG.LOW) {
+            const badge = document.createElement("span");
+
+            badge.className = "badge";
+            badge.textContent = "Low confidence";
+
+            score.prepend(badge);
+        }
+    }
+
+    select(index);
+}
+
 function select(i) {
     S.sel = i;
 
@@ -541,7 +920,7 @@ function select(i) {
         [
             "Confidence",
             (p.conf * 100).toFixed(1) + "%" +
-            (p.conf < CFG.LOW ? " — low, please verify" : "")
+            (p.conf < CFG.LOW ? " - low, please verify" : "")
         ],
         ["Printer model", S.model],
         ["Compatible with", (p.compat || []).join(", ")]
@@ -558,6 +937,37 @@ function select(i) {
         r.append(a, b);
         d.append(r);
     });
+
+    if (p.confidenceImage) {
+        const source = document.createElement("p");
+
+        source.className = "meta";
+        source.textContent =
+            `Best linked confidence comes from image ${p.confidenceImage}. ` +
+            `Original image confidence: ` +
+            `${(p.originalConfidence * 100).toFixed(1)}%.`;
+
+        d.append(source);
+    }
+
+    if (p.conf < CFG.LOW && S.retrySession) {
+        const button = document.createElement("button");
+        const limitReached = S.retrySession.count >= 4;
+
+        button.id = "retry";
+        button.type = "button";
+        button.className = $("go").className;
+        button.style.marginTop = "12px";
+
+        button.textContent = limitReached
+            ? "Maximum 4 images reached"
+            : "Retry recognition";
+
+        button.disabled = Boolean(S.busy || limitReached);
+        button.onclick = retryRecognition;
+
+        d.append(button);
+    }
 
     feedbackUI(d, p);
     render();
@@ -603,7 +1013,7 @@ function render() {
         g.strokeRect(x * w, y * h, bw * w, bh * h);
 
         if (sel) {
-            const t = p.num + " " + Math.round(p.conf * 100) + "%";
+            const t = p.num + " " + Math.round(p.conf * 100) + "%" + (p.confidenceImage ? ` (image ${p.confidenceImage})` : "");
             const tw = g.measureText(t).width + 10;
             const ty = Math.max(0, y * h - fs - 8);
 
@@ -667,9 +1077,19 @@ $("exp").onclick = async () => {
     const rows = S.parts.map(p => ({
         part_number: p.num,
         class: p.cls,
+        class_id: p.classId ?? null,
+        catalogue_class_id: p.catalogueClassId ?? null,
+        part_id: p.partId ?? null,
+        compatibility: p.compat || [],
         description: p.desc,
-        confidence: +p.conf.toFixed(4),
-        low_confidence: p.conf < CFG.LOW,
+        // Raw confidence associated with the original image and bounding box
+        confidence: +(p.originalConfidence ?? p.conf).toFixed(4),
+        low_confidence: (p.originalConfidence ?? p.conf) < CFG.LOW,
+
+        // Highest confidence from the user's linked photographs
+        best_linked_confidence: +p.conf.toFixed(4),
+        confidence_source_image: p.confidenceImage ?? 1,
+        confidence_source_file: p.confidenceFile ?? S.retrySession?.file.name,
         mfg_part_number: p.mfg || null,
         user_feedback: p.fb || null,
         bbox_norm_xywh: p.box
@@ -932,8 +1352,8 @@ function renderHistory() {
         b.textContent = e.file;
 
         s.textContent =
-            new Date(e.t).toLocaleString() + " · " +
-            e.model + " · " +
+            new Date(e.t).toLocaleString() + ", " +
+            e.model + ", " +
             e.secs + " s";
 
         u.textContent = e.parts

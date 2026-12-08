@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Create directory where database will reside
-db_directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "database")
+db_directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Database")
 if not os.path.exists(db_directory):
     os.makedirs(db_directory)
 

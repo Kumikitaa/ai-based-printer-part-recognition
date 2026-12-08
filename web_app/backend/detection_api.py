@@ -16,10 +16,11 @@ from database import AsyncSessionLocal, PartCompatibility, PrinterModel, Printer
 
 router = APIRouter(tags=["Recognition"])
 logger = logging.getLogger(__name__)
-SUPPORTED_MODEL = "E877"
+SUPPORTED_MODELS = ["E877", "E786", "E731"]
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 20_000_000
-WEIGHTS = Path(__file__).resolve().parent / "../../models" / "best_v26_det.pt"
+
+WEIGHTS = Path(__file__).resolve().parent.parent.parent / "models" / "best_v26_det.pt"
 
 
 class Detector:
@@ -27,20 +28,19 @@ class Detector:
         from ultralytics import YOLO
 
         if not weights.is_file():
-            raise FileNotFoundError(f"Place best_v26_det.pt at {weights}")
+            raise FileNotFoundError(f"Place {DEMO_CURRENT_WEIGHTS} at {weights}")
 
         self.model = YOLO(str(weights))
         if self.model.task != "detect":
             raise ValueError("Expected a detection checkpoint, not a classification checkpoint.")
 
         self.names = {int(key): str(value).strip() for key, value in self.model.names.items()}
-        self.version = "best_v26_det.pt:" + hashlib.sha256(weights.read_bytes()).hexdigest()[:12]
+        self.version = "best.pt:" + hashlib.sha256(weights.read_bytes()).hexdigest()[:12]
         self.lock = threading.Lock()
 
     def predict(self, image: Image.Image, class_ids: list[int]) -> list[dict]:
         with self.lock:
-            result = self.model.predict(source=image, classes=class_ids, conf=0.25, imgsz=640,
-                                        max_det=100, verbose=False, save=False)[0]
+            result = self.model.predict(source=image, classes=class_ids, conf=0.25, iou=0.1, imgsz=960, verbose=False, save=False)[0]
             if result.boxes is None:
                 return []
 
@@ -54,7 +54,7 @@ class Detector:
 
 
 async def load_detector(app):
-    app.state.e877_detector = await run_in_threadpool(Detector, WEIGHTS)
+    app.state.printer_part_detector = await run_in_threadpool(Detector, WEIGHTS)
 
 
 def decode_image(data: bytes) -> Image.Image:
@@ -80,24 +80,26 @@ def decode_image(data: bytes) -> Image.Image:
         raise HTTPException(400, "The uploaded image cannot be decoded.") from exc
 
 
-async def e877_parts() -> dict[str, dict]:
+async def printer_parts(model_name: str) -> dict[str, dict]:
+    """Retrieve only the catalogue associated with the requested printer model."""
     try:
         async with AsyncSessionLocal() as session:
-            model = await session.scalar(select(PrinterModel).where(PrinterModel.name == SUPPORTED_MODEL))
+            selected_model = await session.scalar(
+                select(PrinterModel).where(PrinterModel.name == model_name)
+            )
+            if selected_model is None:
+                raise HTTPException(503, f"{model_name} is missing from printer_models. Import it first.")
 
-            if model is None:
-                raise HTTPException(503, "E877 is missing from printer_models. Import it first.")
-
-            parts = (await session.scalars(select(PrinterPart)
-                                           .join(PartCompatibility, PartCompatibility.part_id == PrinterPart.id)
-                                           .where(PartCompatibility.printer_model_id == model.id))
-                     ).all()
+            parts = (await session.scalars(
+                select(PrinterPart)
+                .join(PartCompatibility, PartCompatibility.part_id == PrinterPart.id)
+                .where(PartCompatibility.printer_model_id == selected_model.id)
+            )).all()
 
             result = {}
             for part in parts:
                 if part.serial_number in result:
-                    raise HTTPException(503, "Duplicate E877 part numbers in the catalogue. Resolve them first.")
-
+                    raise HTTPException(503, f"Duplicate {model_name} part numbers in the catalogue. Resolve them first.")
                 result[part.serial_number] = {
                     "part_id": part.id,
                     "catalogue_class_id": part.class_id,
@@ -106,24 +108,25 @@ async def e877_parts() -> dict[str, dict]:
             return result
 
     except SQLAlchemyError as exc:
-        logger.exception("E877 catalogue lookup failed")
+        logger.exception("Printer model catalogue lookup failed")
         raise HTTPException(503, "Catalogue database unavailable.") from exc
 
 
 @router.get("/api/recognition/models", response_model=list[str])
 async def recognition_models():
-    return [SUPPORTED_MODEL]
+    return SUPPORTED_MODELS
 
 
 @router.post("/detect")
 async def detect(request: Request, file: Annotated[UploadFile, File()], printer_model: Annotated[str, Form()],):
     try:
-        if printer_model.strip().upper() != SUPPORTED_MODEL:
-            raise HTTPException(400, "Recognition is currently available only for E877.")
+        selected_model = printer_model.strip().upper()
+        if selected_model not in SUPPORTED_MODELS:
+            raise HTTPException(400, f"Recognition is currently available only for {', '.join(SUPPORTED_MODELS)}.")
 
-        detector = getattr(request.app.state, "e877_detector", None)
+        detector = getattr(request.app.state, "printer_part_detector", None)
         if detector is None:
-            raise HTTPException(503, "The E877 detector has not been loaded.")
+            raise HTTPException(503, "The printer part detector has not been loaded.")
 
         data = await file.read(MAX_BYTES + 1)
 
@@ -137,15 +140,16 @@ async def detect(request: Request, file: Annotated[UploadFile, File()], printer_
 
     image = await run_in_threadpool(decode_image, data)
     try:
-        catalogue = await e877_parts()
+        catalogue = await printer_parts(selected_model)
         allowed = [class_id for class_id, serial in detector.names.items() if serial in catalogue]
         if not allowed:
-            raise HTTPException(503, "No trained part numbers are linked to E877. Check catalogue compatibility records.")
+            raise HTTPException(503, f"No trained part numbers are linked to {selected_model}. "
+                                     "Check catalogue compatibility records.")
 
         try:
             predictions = await run_in_threadpool(detector.predict, image, allowed)
         except Exception as exc:
-            logger.exception("E877 inference failed")
+            logger.exception("Inference failed")
             raise HTTPException(500, "Part detection failed. Check the server log.") from exc
     finally:
         image.close()
@@ -161,11 +165,11 @@ async def detect(request: Request, file: Annotated[UploadFile, File()], printer_
             **catalogue[serial],
             "class_name": serial,
             "part_number": serial,
-            "compatibility": [SUPPORTED_MODEL],
+            "compatibility": [selected_model],
         })
     return {
         "status": "completed" if output else "no-detection",
-        "printer_model": SUPPORTED_MODEL,
+        "printer_model": selected_model,
         "model_version": detector.version,
         "parts": output,
     }

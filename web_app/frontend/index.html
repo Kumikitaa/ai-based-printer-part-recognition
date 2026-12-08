@@ -13,26 +13,27 @@
     <body>
 
         <!-- ========================================
-             Header Section
+             Navigation Bar
              ======================================== -->
-        <header>
-            <img src="assets/static/hp_logo.jpg" alt="HP logo">
-            <img src="assets/static/woosong_logo.jpg" alt="Woosong University logo">
+        <nav class="navbar" aria-label="Main navigation">
+            <img src="assets/static/hp-woosong_logo.png" alt="HP/Woosong logo">
 
-            <span class="mark">Kamero</span>
-            <span class="tag">Printer part recognition</span>
+            <div class="navbar-title">
+                    <span class="mark">Kamero: </span>
+                    <span class="tag">Printer part recognition</span>
+                </div>
+
+            <div class="tabs" id="tabs">
+                <button type="button" data-v="rec" class="on">Recognize</button>
+                <button type="button" data-v="cat">Parts catalogue</button>
+                <button type="button" data-v="his">History</button>
+            </div>
+
+            
+            
             <span class="dot" id="dot" title="Server status"></span>
-        </header>
-
-        <!-- ========================================
-             Navigation Section
-             ======================================== -->
-        <nav class="tabs" id="tabs">
-            <button data-v="rec" class="on">Recognize</button>
-            <button data-v="cat">Parts catalogue</button>
-            <button data-v="his">History</button>
+            
         </nav>
-
 
         <!-- ========================================
              Main Content
