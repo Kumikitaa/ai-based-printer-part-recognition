@@ -20,7 +20,7 @@ SUPPORTED_MODELS = ["E877", "E786", "E731"]
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 20_000_000
 
-WEIGHTS = Path(__file__).resolve().parent.parent.parent / "models" / "best_v26_det.pt"
+WEIGHTS = Path(__file__).resolve().parent.parent.parent / "models" / "best.pt"
 
 
 class Detector:
@@ -28,7 +28,7 @@ class Detector:
         from ultralytics import YOLO
 
         if not weights.is_file():
-            raise FileNotFoundError(f"Place {DEMO_CURRENT_WEIGHTS} at {weights}")
+            raise FileNotFoundError(f"Place best.pt at {weights}")
 
         self.model = YOLO(str(weights))
         if self.model.task != "detect":
@@ -40,7 +40,7 @@ class Detector:
 
     def predict(self, image: Image.Image, class_ids: list[int]) -> list[dict]:
         with self.lock:
-            result = self.model.predict(source=image, classes=class_ids, conf=0.25, iou=0.1, imgsz=960, verbose=False, save=False)[0]
+            result = self.model.predict(source=image, classes=class_ids, conf=0.25, iou=0.1, imgsz=640, verbose=False, save=False)[0]
             if result.boxes is None:
                 return []
 
