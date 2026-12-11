@@ -2,15 +2,43 @@
 
 
 ## Project Overview
-The AI-based Printer Part Recognition System is a web-based application designed to assist service engineers and general users in identifying printer components from images. The application is accessible through a browser and requires **no local software installation!**\
+The AI-based Printer Part Recognition System is a web-based application designed to assist service engineers and general users in identifying printer components from images. 
+The application is accessible through a browser and requires **no local software installation for end users when hosted on a server.**\
 \
-To support main functionality, the system integrates two computer vision approaches: YOLO-based object detection and Vision Transformer (ViT)-based classification. While YOLO provides an established approach for locating objects within images, Vision Transformers introduce attention-based techniques for learning visual features and distinguishing between object classes.\
+To support its main functionality, the system integrates YOLO-based object detection with a structured printer parts catalogue. 
+The trained detection model simultaneously localizes and identifies printer components within uploaded images, providing bounding boxes, 
+predicted part numbers, and confidence scores.\
 \
-By combining these approaches, the project aims to improve the printer-part classification in images containing multiple components. This hybrid architecture also provides a foundation for future model improvements and the expansion of supported printer-part classes.
+By combining computer vision with catalogue-based information retrieval, the system identifies multiple printer components within a single image and provides their corresponding 
+descriptions and printer model compatibility information. This architecture also provides a foundation for future model improvements and the expansion of supported printer-part classes.
+
+## Main Features
+- AI-based printer part detection and recognition.
+- Recognition of multiple components within a single image.
+- Visualization of bounding boxes and confidence scores.
+- Retrieval of part numbers and descriptions.
+- Printer model compatibility verification.
+- Additional image-based recognition for low-confidence results.
+- Searchable printer parts catalogue.
+- Recognition history.
+- Export of recognition results in PNG, JSON, and CSV formats.
+
+## Supported Printer Models
+The application currently supports the following HP printer models:
+
+- HP E877
+- HP E786
+- HP E731
+
+The printer parts catalogue contains 86 distinct printer parts and 104 part-to-printer compatibility records.
+
 ## Technical Overview
-The system backend is developed in Python using FastAPI, Uvicorn, and SQLAlchemy. It provides the web interface, catalogue APIs, and performs printer-part detection using the P-Vision `best_v26_det.pt` model.
-> [!WARNING]
-> Current image recognition supports only E877 printer model.
+The system backend is developed in Python using FastAPI, Uvicorn, and SQLAlchemy. It serves the web interface, provides catalogue APIs, and performs printer-part detection using the trained YOLO26 model stored at `models/best.pt`.
+
+Recognition is restricted to trained printer-part classes associated with the selected printer model through the compatibility records stored in the database.
+
+> [!NOTE]
+> Current image recognition supports E877, E786, and E731 printer models. Recognition is limited to components included in both the trained model and the corresponding printer model catalogue.
 
 ### Technology Stack
 | Technology | Responsibility |
@@ -24,22 +52,29 @@ The system backend is developed in Python using FastAPI, Uvicorn, and SQLAlchemy
 | pandas | Read printer-part information from Excel worksheets for database import |
 
 ### Backend Organization
-| Module            | Responsibility    |
-|-------------------|-------------------|
-| `api.py`            | Creates the FastAPI application, registers API routers, serves frontend files, and manages application startup and shutdown |
-| `catalogue_api.py`  | Provides catalogue health checks, printer-model retrieval, printer-part lising |
-| `detection_api.py`  | Validates image uploads, runs detection, and matches predictions with catalogue records |
-| `database.py`       | Defines database tables, the asynchronous engine, and database sessions |
+| Module | Responsibility |
+|--------|----------------|
+| `app.py` | Creates the FastAPI application, registers API routers, serves frontend files, and manages application startup and shutdown |
+| `catalogue_api.py` | Provides catalogue health checks, printer-model retrieval, part search, filtering, and pagination |
+| `detection_api.py` | Validates uploaded images, retrieves compatible printer parts, performs detection, and matches predictions with catalogue records |
+| `database.py` | Defines database tables, the asynchronous database engine, and database sessions |
 | `import_dataset.py` | Imports printer-part information and model compatibility records from Excel |
+
 > [!NOTE]
 > Some of the details on code execution:
-> + The detector is loaded once during application startup
-> + Image decoding and model inference run in a thread pool
-> + Database queries use asynchronous SQLAlchemy sessions
-> + Database connections are disposed during application shutdown
+> + The detection model is loaded once during application startup.
+> + Image decoding and model inference run in a thread pool.
+> + Concurrent model inference is controlled using a thread lock.
+> + Detection is restricted to classes compatible with the selected printer model.
+> + Model predictions are matched with catalogue records using part numbers.
+> + Database queries use asynchronous SQLAlchemy sessions.
+> + Database connections are disposed of during application shutdown.
 
 ### Database and Catalogue Import
-The backend uses a SQLite database at `database/PrinterPartCatalogue.db`. In it, there are three main tables:
+The backend uses a SQLite database at `web_app/backend/database/PrinterPartCatalogue.db`. 
+The database contains 86 distinct printer parts and 104 compatibility records associated with three printer models. 
+There are three main tables:
+
 | Table                   | Purpose                 |
 |-------------------------|-------------------------|
 | `printer_models`          | Stores printer-model names |
@@ -52,64 +87,70 @@ There are also two supporting tables, `recognition_logs` and `part_predictions`,
 > [!WARNING]
 > Current detection endpoint doesn't write results to these tables.
 
-The `import_dataset.py` script reads `dataset/your_dataset.xlsx` file, where each printer model has a separate worksheet containing Part No., Serial Part Number, and Part Description columns. The import workflow first checks for existing parts by serial part number, then assigns sequential catalogue class IDs to new parts, and lastly creates compatibility associations.
+The `import_dataset.py` script is designed to read the `dataset/All_Printer_Components_Information.xlsx` file, where each printer model has a separate worksheet containing 
+Part No., Serial Part Number, and Part Description columns. The import workflow checks for existing parts by serial part number, assigns sequential catalogue class IDs to new 
+parts, and establishes compatibility associations between printer parts and printer models.
+
+The current recognition service matches the part numbers associated with the trained model's class labels against the catalogue records. Therefore, model class IDs and catalogue 
+class IDs do not necessarily have to be identical.
+
 > [!NOTE]
 > Developers must configure the selected worksheet and printer-model list in the script before execution.
 
 ### API Enpoints
 The backend includes six API endpoints.
-| Method | Endpoint                | Purpose |
-|--------|-------------------------| ------- |
-| GET    | /api/health             | Checks access to the three catalogue tables |
-| GET    | /api/models             | Returns printer-model names stored in the database |
-| GET    | /api/catalogue/models   | Returns printer-model IDs, names, and compatible part counts |
-| GET    | /api/catalogue/parts    | Returns searchable catalogue entries |
-| GET    | /api/recognition/models | Returns models supported by the recognition service |
-| POST   | /detect                 | Accepts an image and printer-model selection, runs recognition inference, and returns detected parts and their catalogue information |
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/api/health` | Checks access to the three main catalogue tables |
+| GET | `/api/models` | Returns printer-model names stored in the database |
+| GET | `/api/catalogue/models` | Returns printer-model IDs, names, and compatible part counts |
+| GET | `/api/catalogue/parts` | Returns searchable catalogue entries with model filtering and pagination |
+| GET | `/api/recognition/models` | Returns printer models supported by the recognition service |
+| POST | `/detect` | Accepts an image and printer-model selection, performs model-specific recognition inference, and returns detected parts, normalized bounding boxes, confidence scores, and corresponding catalogue information |
 
 
 ## Project Structure
 ```text
 ai-based-printer-part-recognition/
 ├── configs/
-│   └── *.yaml                # Model settings, paths, classes, and training parameters
-├── data/
-│   ├── raw/                  # Original collected printer-part images and annotations
-│   ├── processed/            # Cleaned, resized, or split dataset files
-│   └── README.md             # Dataset source, class names, and preparation instructions
+│   ├── classes.txt                # Printer-part class names
+│   ├── data.yaml                  # YOLO dataset configuration
+│   ├── printer-parts-metadata.csv # Printer-part metadata
+│   └── README.md
 ├── models/
-│   └── *.pt                  # Trained YOLO model-weight files
-├── notebooks/
-│   └── *.ipynb               # Exploratory analysis and experiments in Jupyter Notebook
+│   └── best.pt                    # Trained YOLO detection model weights
 ├── outputs/
-│   ├── metrics/              # Evaluation results, such as accuracy and confusion matrices
-│   └── predictions/          # Predicted labels and annotated output images
+│   ├── metrics/                   # Model evaluation results
+│   └── predictions/               # Predictions and annotated output images
 ├── scripts/
-│   ├── data_preparation/     # Scripts for cleaning, labeling, and splitting the dataset
-│   ├── training/             # Scripts for training and evaluating AI models
-│   ├── inference/            # Scripts for predicting a printer part from an image
-│   └── utils/                # Shared helper functions, e.g., image processing
-├── tests/
-│   └── test_*.py             # Tests for project scripts and functions
+│   ├── data_preparation/          # Dataset preparation and annotation standardization
+│   ├── training/                  # Reserved for model training scripts
+│   ├── inference/                 # Reserved for standalone inference scripts
+│   └── utils/                     # Shared utilities and previous P-Vision scripts
+├── tests/                         # Reserved for project tests
 ├── web_app/
 │   ├── backend/
 │   │   ├── database/
-│   │       └── PrinterPartCatalogue.db                       # Database instance
+│   │   │   └── PrinterPartCatalogue.db
 │   │   ├── dataset/
-│   │       └── All_Printer_Components_Informations.xlsx      # Excel workbook containing 3 printer models and their component part specifications
-│   │   ├── app.py                                            # Application setup, router registration, and frontend serving
-│   │   ├── catalogue_api.py                                  # Catalogue queries, search, filtering, and pagination
-│   │   ├── database.py                                       # ORM models, database engine, and asynchronous sessions
-│   │   ├── detection_api.py                                  # Upload validation, detection inference, and catalogue matching
-│   │   ├── import_dataset.py                                 # Excel import and part compatibility association
-│   │   └── requirements.txt                                  # Python dependencies
-│   ├── frontend
+│   │   │   └── All_Printer_Components_Information.xlsx
+│   │   ├── app.py                 # Application setup and frontend serving
+│   │   ├── catalogue_api.py       # Catalogue queries, search, and filtering
+│   │   ├── database.py            # ORM models and database sessions
+│   │   ├── detection_api.py       # Image validation and recognition inference
+│   │   ├── import_dataset.py      # Catalogue import from Excel
+│   │   ├── requirements           # Required Python dependencies
+│   │   └── requirements.txt       # Pinned Python dependencies
+│   ├── frontend/
 │   │   ├── assets/
-│   │       ├── scripts/      # JavaScript files
-│   │       ├── static/       # Logos and icons
-│   │       └── styles/       # CSS files
-│   |   └── index.html        # Main web page
-│   └── README.md             # Instructions for starting the frontend and backend
-├── requirements.txt
+│   │   │   ├── scripts/
+│   │   │   │   ├── catalogue.js   # Catalogue interface logic
+│   │   │   │   └── main.js        # Recognition, visualization, history, and export
+│   │   │   ├── static/            # Logos and static assets
+│   │   │   └── styles/            # CSS files
+│   │   └── index.html             # Main web page
+│   └── README.md                  # Web application documentation
+├── LICENSE
 └── README.md
 ```
