@@ -1,12 +1,4 @@
-## Overview
-
-Kamero is a web-based AI application designed to assist service
-engineers in identifying printer components from photographs.
-
-The system uses a trained YOLO object detection model to locate
-and identify printer parts, retrieves component information from
-a database, and presents recognition results through an
-interactive web interface.
+## Quick look at current implementation
 
 ### Features
 
